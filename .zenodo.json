@@ -17,5 +17,8 @@
     "computed tomography",
     "body composition",
     "deep learning"
+  ],
+  "related_identifiers": [
+    {"identifier": "10.64898/2026.11.12.26367971", "relation": "isSupplementTo", "resource_type": "publication-preprint", "scheme": "doi"}
   ]
 }

@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it using the metadata below (and the paper, once published)."
+message: "If you use this software, please cite it using the metadata below, and the paper (preferred-citation)."
 title: "sarco: sarcopenia analysis of trunk CT (CIRCUS CAD plug-in)"
 type: software
 authors:
@@ -35,3 +35,51 @@ keywords:
   - computed tomography
   - body composition
   - deep learning
+preferred-citation:
+  type: article
+  title: "Deep-learning body composition analysis of routine CT robust to scan range, slice order and contrast phase"
+  authors:
+    - family-names: Hanaoka
+      given-names: Shouhei
+      orcid: "https://orcid.org/0000-0002-7496-1651"
+    - family-names: Gonoi
+      given-names: Wataru
+      orcid: "https://orcid.org/0000-0002-5018-4683"
+    - family-names: Inui
+      given-names: Shohei
+      orcid: "https://orcid.org/0000-0003-3021-4141"
+    - family-names: Akamatsu
+      given-names: Nobuhiko
+    - family-names: Nomura
+      given-names: Yukihiro
+      orcid: "https://orcid.org/0000-0001-6471-9936"
+    - family-names: Takenaga
+      given-names: Tomomi
+      orcid: "https://orcid.org/0000-0001-7198-1588"
+    - family-names: Miki
+      given-names: Soichiro
+      orcid: "https://orcid.org/0000-0001-6365-6531"
+    - family-names: Yoshikawa
+      given-names: Takeharu
+      orcid: "https://orcid.org/0000-0002-1924-5468"
+    - family-names: Sugawara
+      given-names: Kotaro
+    - family-names: Taguchi
+      given-names: Satoru
+      orcid: "https://orcid.org/0000-0002-1291-4294"
+    - family-names: Kishitani
+      given-names: Kenjiro
+    - family-names: Kume
+      given-names: Haruki
+    - family-names: Kawai
+      given-names: Taketo
+      orcid: "https://orcid.org/0000-0002-7279-2874"
+    - family-names: Nakagawa
+      given-names: Tohru
+      orcid: "https://orcid.org/0000-0003-4041-7241"
+    - family-names: Abe
+      given-names: Osamu
+      orcid: "https://orcid.org/0000-0002-1180-2629"
+  journal: medRxiv
+  year: 2026
+  doi: "10.64898/2026.11.12.26367971"
