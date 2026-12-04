@@ -1,5 +1,6 @@
 """
-Craniocaudal orientation of the input volume: is slice 0 at the head end?
+Orientation of the input volume: is slice 0 at the head end, and does the
+in-plane array run as in the training data?
 
 The whole pipeline (lumbar.py onwards) works in array index order and expects
 the slices to run from head to feet. Headers cannot be trusted for this (one
@@ -8,8 +9,21 @@ judged from the image: a small CNN on coronal and sagittal projections in
 index order, trained on head-first volumes flipped at random and cut to
 random craniocaudal ranges (so that a short upper-abdominal scan works too).
 
+In-plane (v8.6.1): every training volume has its columns along +x and its rows
+along +y in the header (direction cosines; patient left / posterior). A volume
+whose header has an axis reversed (e.g. a prone scan, where the DICOM image
+orientation is -1,0,0 / 0,-1,0, or a file written in another convention) was
+processed rotated by 180 degrees (or mirrored), and volumeresampler.py, which
+centres its grid assuming positive in-plane axes, cut it off-centre. Its
+columns and / or rows are now reversed to the training layout, judged from the
+header, and the header is turned with them (same physical volume: direction
+axis negated, origin moved to the new first voxel); non-axial (swapped or
+oblique) headers are left as they are. restore turns the result labels back.
+A volume already in the training layout is not touched (as in v8.6.0).
+
   check    write the input in head-first order (the slices reversed if the
-           volume runs feet first; the header is kept) and a report
+           volume runs feet first) and in the training in-plane layout (columns
+           / rows reversed with the header if the header says so); a report
   restore  put the result labels in <resultdir> back into the input's order
            and fix the slice numbers and paths in the result tables
   train    train the classifier from a list of feature files
@@ -105,10 +119,65 @@ def prob_feet_first(model, feat, device="cpu") -> float:
     return float(1.0 / (1.0 + np.exp(-logits.mean())))
 
 
+def inplane_flips(direction):
+    """
+    (reverse columns, reverse rows, pattern) from the header's direction
+    cosines: an axis-aligned in-plane axis pointing to -x / -y is reversed;
+    swapped or oblique in-plane axes are left alone.
+    """
+    d = np.array(direction, float).reshape(3, 3)    # column j = direction of index axis j
+    if min(abs(d[0, 0]), abs(d[1, 1])) < 0.9:
+        return False, False, "swap" if abs(d[0, 1]) > 0.9 and abs(d[1, 0]) > 0.9 else "oblique"
+    fx, fy = bool(d[0, 0] < 0), bool(d[1, 1] < 0)
+    return fx, fy, f"x{'-' if fx else '+'}y{'-' if fy else '+'}"
+
+
+def reorient(arr, flipped, flip_x, flip_y):
+    """the array (z, y, x[, c]) with the requested axes reversed (each its own inverse)"""
+    if flipped:
+        arr = arr[::-1]
+    if flip_y:
+        arr = arr[:, ::-1]
+    if flip_x:
+        arr = arr[:, :, ::-1]
+    return arr.copy()
+
+
+def turn_inplane(image, flip_x, flip_y):
+    """
+    The same physical volume with the columns and / or rows reversed: the
+    direction axis negated and the origin at the new first voxel. Its own
+    inverse (restore uses it to turn the labels back).
+    """
+    if not (flip_x or flip_y):
+        return image
+    nx, ny = image.GetSize()[:2]
+    out = sitk.GetImageFromArray(reorient(sitk.GetArrayFromImage(image), False, flip_x, flip_y),
+                                 isVector=image.GetNumberOfComponentsPerPixel() > 1)
+    out.SetSpacing(image.GetSpacing())
+    d = np.array(image.GetDirection(), float).reshape(3, 3)
+    if flip_x:
+        d[:, 0] *= -1
+    if flip_y:
+        d[:, 1] *= -1
+    out.SetDirection(tuple(d.ravel()))
+    out.SetOrigin(image.TransformIndexToPhysicalPoint((nx - 1 if flip_x else 0, ny - 1 if flip_y else 0, 0)))
+    return out
+
+
 def check(args):
     image = sitk.ReadImage(args.input)
     report = {"input": str(Path(args.input).resolve()), "output": args.output,
-              "n_slices": image.GetSize()[2], "flipped": False}
+              "n_slices": image.GetSize()[2], "flipped": False,
+              "flip_x": False, "flip_y": False}
+    if args.inplane:
+        fx, fy, pattern = inplane_flips(image.GetDirection())
+        report.update(flip_x=fx, flip_y=fy, inplane=pattern)
+        if fx or fy:
+            print(f"[orientation] header in-plane {pattern}: "
+                  f"{'columns ' if fx else ''}{'rows ' if fy else ''}reversed to the training layout")
+            # the classifier was trained on the training layout too, so it sees the turned volume
+            image = turn_inplane(image, fx, fy)
     if Path(args.model).exists():
         import torch
         device = args.device if (args.device == "cpu" or torch.cuda.is_available()) else "cpu"
@@ -119,10 +188,11 @@ def check(args):
     else:
         print(f"[orientation] {args.model} not found; the input is used as it is")
     if report["flipped"]:
-        arr = sitk.GetArrayFromImage(image)[::-1].copy()
-        out = sitk.GetImageFromArray(arr, isVector=image.GetNumberOfComponentsPerPixel() > 1)
-        out.CopyInformation(image)        # header kept: only the slice order changes
         print(f"[orientation] feet first (p={report['prob_feet_first']:.3f}): slices reversed")
+    if report["flipped"] or report["flip_x"] or report["flip_y"]:
+        arr = reorient(sitk.GetArrayFromImage(image), report["flipped"], False, False)   # in-plane done above
+        out = sitk.GetImageFromArray(arr, isVector=image.GetNumberOfComponentsPerPixel() > 1)
+        out.CopyInformation(image)        # slice order: header kept (as in v8.6.0)
     else:
         out = image
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
@@ -147,14 +217,16 @@ def restore(args):
                     z = pd.to_numeric(df[col], errors="coerce")
                     df[col] = np.where((z >= 0) & (z < n), n - 1 - z, z)
         df.to_csv(csv, encoding="shift_jis", index=False)
-    if not report["flipped"]:
+    fx, fy = report.get("flip_x", False), report.get("flip_y", False)   # absent in v8.6.0 reports
+    if not (report["flipped"] or fx or fy):
         return
     for path in list(resultdir.glob("*.result.nii.gz")) + list(resultdir.glob("*.visceral.nii.gz")):
         im = sitk.ReadImage(str(path))
-        out = sitk.GetImageFromArray(sitk.GetArrayFromImage(im)[::-1].copy())
+        out = sitk.GetImageFromArray(reorient(sitk.GetArrayFromImage(im), report["flipped"], False, False))
         out.CopyInformation(im)
+        out = turn_inplane(out, fx, fy)
         sitk.WriteImage(out, str(path), True)
-        print(f"[orientation] {path.name}: slices put back in the input's order")
+        print(f"[orientation] {path.name}: voxels put back in the input's order")
 
 
 def train(args):
@@ -265,6 +337,8 @@ def main(argv=None):
     c.add_argument("--threshold", type=float, default=0.7,
                    help="reverse only above this probability; most inputs are head "
                         "first, and reversing a correct one is the costlier mistake")
+    c.add_argument("--no-inplane", dest="inplane", action="store_false",
+                   help="do not reverse columns / rows from the header (v8.6.0 behaviour)")
     r = sub.add_parser("restore")
     r.add_argument("--report", required=True)
     r.add_argument("--resultdir", required=True)
