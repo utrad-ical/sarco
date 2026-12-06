@@ -199,7 +199,7 @@ If you use sarco, please cite the paper and the software version you used.
 Hanaoka S, Gonoi W, Inui S, et al. Deep-learning body composition analysis of routine CT robust to scan range, slice order and contrast phase. medRxiv. 2026. https://doi.org/10.64898/2026.11.12.26367971
 
 **Software:**
-Hanaoka S, Miki S, Gonoi W, Nomura Y, Takenaga T, Abe O. sarco: sarcopenia analysis of trunk CT (CIRCUS CAD plug-in), version 8.6.0 [software]. Zenodo. 2026. https://doi.org/10.5281/zenodo.24158133
+Hanaoka S, Miki S, Gonoi W, Nomura Y, Takenaga T, Abe O. sarco: sarcopenia analysis of trunk CT (CIRCUS CAD plug-in), version 8.6.1 [software]. Zenodo. 2026. https://doi.org/10.5281/zenodo.24158132
 
 The concept DOI https://doi.org/10.5281/zenodo.24158132 always resolves to the latest version. `CITATION.cff` gives the same information in machine-readable form.
 

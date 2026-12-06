@@ -27,7 +27,7 @@ authors:
     given-names: Osamu
     affiliation: "Department of Radiology, The University of Tokyo Hospital"
     orcid: "https://orcid.org/0000-0002-1180-2629"
-version: "8.6.0"
+version: "8.6.1"
 license: CC-BY-NC-4.0
 repository-code: "https://github.com/utrad-ical/sarco"
 keywords:
